@@ -28,7 +28,8 @@ Modes:
 Helpers shared by several plug-ins go in fork/sites/_something.py (not loaded as a plug-in;
 import it with `import _something`).
 
-Optional extras: check_ad() to recheck saved ads, photo_hosts + fetch_photo() to serve photos
+Optional extras: lookups + lookup() for a button on each card that looks something up about
+the ad (e.g. broadband at its address) and saves the answer, check_ad() to recheck saved ads, photo_hosts + fetch_photo() to serve photos
 that won't load on another site, session() to share an expensive setup (a browser) across
 the pages of one background run, search_matches() for site-specific result filtering,
 derive() to compute extra fields, demo_ads() for DEMO=1.
@@ -57,6 +58,14 @@ class Page:
         self.screenshot = screenshot  # PNG bytes, if the site was read in a browser
 
 
+class NeedsInput(Exception):
+    """A lookup needs something from the user first (e.g. an Eircode the ad doesn't give)."""
+
+    def __init__(self, prompt):
+        super().__init__(prompt)
+        self.prompt = prompt
+
+
 class Check:
     """Result of rechecking one saved ad on its own page."""
 
@@ -78,6 +87,9 @@ class Site:
     url_hint = ""             # example search address, shown as a placeholder
     photo_hosts = []          # photos on these hosts are served through the app
     clearable = ()            # fields where a missing value clears the old one (e.g. a status)
+    # Lookups the user can run on any ad with a button on its card, e.g. broadband at an address:
+    # {"broadband": "Broadband"}. The result is saved with the ad (see lookup()).
+    lookups = {}
 
     # ---- required ----
     def fetch_page(self, search, page_no):
@@ -103,6 +115,13 @@ class Site:
     def search_matches(self, ad, search):
         """Site-specific test of whether an ad really belongs to a search (default: yes)."""
         return True
+
+    def lookup(self, name, ad, given=None):
+        """Run lookup `name` for an ad when the user taps its button. Return a dict with at least
+        "text" (shown on the card); it's saved as the ad's field `name`, with the time it was
+        checked. Raise NeedsInput(prompt) to ask the user for something first (`given` is their
+        answer on the next call), or any exception with a message to show."""
+        raise NotImplementedError
 
     def derive(self, ad):
         """Add computed fields to an ad (called whenever ads are listed). Mutate `ad`."""
@@ -133,7 +152,7 @@ class Site:
         return {"id": self.id, "label": self.label, "mode": self.mode, "hosts": self.hosts,
                 "url_hint": self.url_hint, "refresh_hours": self.refresh_hours,
                 "interval_hours": self.interval_hours, "min_gap": self.min_gap,
-                "can_check": self.can_check, "photo_hosts": self.photo_hosts}
+                "can_check": self.can_check, "photo_hosts": self.photo_hosts, "lookups": self.lookups}
 
 
 _sites = None

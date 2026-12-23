@@ -182,3 +182,42 @@ def test_upgrade_from_pre_adwatch_database(tmp_path, monkeypatch):
     # starting again doesn't upgrade twice
     db.close()
     assert len(db.list_searches()) == 1
+
+
+def test_lookup_asks_saves_and_survives_refetch(client):
+    sid = db.list_searches()[0]["id"]
+    w = fetcher.worker("example")
+    w._first(sid)
+    ad = client.get("/api/ads?list=market").json["ads"][0]
+    assert "warranty" not in ad
+    r = client.post(f"/api/ads/{ad['id']}/lookup/warranty", json={})
+    assert r.status_code == 409 and "Receipt" in r.json["prompt"]
+    r = client.post(f"/api/ads/{ad['id']}/lookup/warranty", json={"input": "R-77"})
+    assert r.status_code == 200 and r.json["value"]["text"].startswith("Under warranty") and r.json["value"]["checked"]
+    again = next(a for a in client.get("/api/ads?list=market").json["ads"] if a["id"] == ad["id"])
+    assert again["warranty"]["receipt"] == "R-77"
+    w._first(sid)  # the site is read again: the saved answer stays
+    again = next(a for a in client.get("/api/ads?list=market").json["ads"] if a["id"] == ad["id"])
+    assert again["warranty"]["receipt"] == "R-77"
+    # checking again reuses what it was given
+    assert client.post(f"/api/ads/{ad['id']}/lookup/warranty", json={}).status_code == 200
+    assert client.post(f"/api/ads/{ad['id']}/lookup/nope", json={}).status_code == 400
+    assert client.post("/api/ads/missing/lookup/warranty", json={}).status_code == 404
+
+
+def test_lookup_errors_are_reported(client, monkeypatch):
+    sid = db.list_searches()[0]["id"]
+    fetcher.worker("example")._first(sid)
+    ad = client.get("/api/ads?list=market").json["ads"][0]
+    site = sites.get("example")
+
+    def boom(name, ad, given=None):
+        raise RuntimeError("checker is down")
+    monkeypatch.setattr(site, "lookup", boom)
+    r = client.post(f"/api/ads/{ad['id']}/lookup/warranty", json={})
+    assert r.status_code == 502 and "checker is down" in r.json["error"]
+
+    def slow(name, ad, given=None):
+        raise throttle.RateLimited("example asked us to slow down")
+    monkeypatch.setattr(site, "lookup", slow)
+    assert client.post(f"/api/ads/{ad['id']}/lookup/warranty", json={}).status_code == 429

@@ -40,6 +40,7 @@ function text(key, ad) {
   if (key === "site") return SITES[ad.site]?.label || "";
   if (key === "published" || key === "first_seen") return ago(v);
   if (v == null || v === "") return "";
+  if (typeof v === "object") return v.text || "";   // a lookup result
   const f = FIELDS[key] || {};
   let s;
   if (f.format === "eur") s = eur(v);
@@ -176,10 +177,57 @@ const SPECIAL_ROWS = {
   first_seen: ad => ["First seen", esc(ago(ad.first_seen))],
   price: ad => ["Price", esc(text("price", ad))],
 };
+/* Lookups: a row with what's known (or "Unknown") and a button that looks it up now.
+   Config row: {"key": "broadband", "label": "Broadband", "lookup": "broadband", "button": "Check"} */
+const lookupRows = () => (CFG.card.rows || []).filter(r => typeof r === "object" && r.lookup);
+const LOOKUP_BUSY = new Set();
+function lookupCell(ad, r) {
+  const v = ad[r.key];
+  const busy = LOOKUP_BUSY.has(ad.id + "|" + r.key);
+  const known = v && typeof v === "object" && v.text;
+  const body = known
+    ? `${esc(v.text)}${v.detail ? `<small>${esc(v.detail)}</small>` : ""}${v.checked ? `<small>checked ${esc(ago(v.checked))}</small>` : ""}`
+    : `<span class="unknown">Unknown</span>`;
+  const label = busy ? "Checking…" : known ? "↻" : (r.button || "Check");
+  return `<span class="lookup-val">${body}</span><button class="btn lookup" type="button" data-id="${esc(ad.id)}" data-key="${esc(r.key)}" data-lookup="${esc(r.lookup)}" ${busy ? "disabled" : ""} title="${known ? "Check again" : "Look it up now"}">${label}</button>`;
+}
+async function runLookup(id, key, name, input) {
+  const ad = [...S.ads, ...S.history].find(a => a.id === id);
+  if (!ad) return;
+  LOOKUP_BUSY.add(id + "|" + key); rerender();
+  try {
+    const res = await fetch(`/api/ads/${encodeURIComponent(id)}/lookup/${encodeURIComponent(name)}`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input ? { input } : {}) });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 409 && data.need_input) {
+      LOOKUP_BUSY.delete(id + "|" + key); rerender();
+      const answer = prompt(data.prompt);
+      if (answer && answer.trim()) return runLookup(id, key, name, answer.trim());
+      return;
+    }
+    if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+    ad[key] = data.value;
+  } catch (e) { toast(e.message); }
+  LOOKUP_BUSY.delete(id + "|" + key); rerender();
+}
+function rerender() {
+  if (S.tab === "market") renderDeck(); else if (S.tab === "liked" || S.tab === "disliked") renderList();
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("button.lookup");
+  if (!b || b.disabled) return;
+  e.stopPropagation();
+  runLookup(b.dataset.id, b.dataset.key, b.dataset.lookup);
+});
+
 function specRows(ad) {
   return (CFG.card.rows || []).map(spec => {
     const r = typeof spec === "string" ? { key: spec } : spec;
     let label, value, excl = null;
+    if (r.lookup) {
+      label = r.label || FIELDS[r.key]?.label || cap(r.key);
+      return `<div class="row lookup-row"><dt>${esc(label)}</dt><dd>${lookupCell(ad, r)}</dd><span></span></div>`;
+    }
     if (SPECIAL_ROWS[r.key] && !r.template) {
       const out = SPECIAL_ROWS[r.key](ad); if (!out) return "";
       [label, value] = out;
@@ -414,6 +462,7 @@ function renderList() {
       <div class="info">
         <h3>${esc(tpl(CFG.card.list_heading || CFG.card.heading, ad) || ad.title)}</h3>
         <div class="meta">${esc(tpl(CFG.card.list_meta, ad))}</div>
+        ${lookupRows().map(r => `<div class="meta lookup-line"><b>${esc(r.label || cap(r.key))}:</b> ${lookupCell(ad, r)}</div>`).join("")}
         <span class="price">${esc(text("price", ad))}</span> ${ber}
         ${dropped ? `<span class="tag drop">was ${eur(first)}</span>` : ""}
         ${badge ? `<span class="tag">${esc(badge)}</span>` : ""}

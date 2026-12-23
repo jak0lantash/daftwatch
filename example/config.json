@@ -14,9 +14,10 @@
     "heading": "{title}",
     "subtitle": "[{condition}] [{category}]",
     "sticker": "[{year}]",
-    "rows": ["category", "condition", "year", "county", "distance", "searches", "first_seen"],
+    "rows": ["category", "condition", "year", "county", "distance",
+             {"key": "warranty", "label": "Warranty", "lookup": "warranty"}, "searches", "first_seen"],
     "list_meta": "[{condition}] · [{county}]",
-    "share": "{price} · {title}[ · {condition}][ · {county}]"
+    "share": "{price} · {title}[ · {condition}][ · {county}][ · {warranty}]"
   },
   "compare": {"group": ["category"], "min": 3, "label": "[{category}] ads"},
   "centre": {"name": "Cork", "lat": 51.8985, "lng": -8.4756},
