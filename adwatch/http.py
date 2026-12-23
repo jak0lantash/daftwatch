@@ -24,12 +24,21 @@ def forget(key):
         _sessions.pop(key, None)
 
 
-def get(key, url, referer=None, timeout=40, raise_on_block=True):
+def get(key, url, referer=None, timeout=40, raise_on_block=True, headers=None, params=None):
     """Returns (status, final_url, text). HTTP 429/403 raise RateLimited unless told not to."""
-    headers = {"Accept-Language": "en-IE,en;q=0.9"}
+    return _send("GET", key, url, referer, timeout, raise_on_block, headers, params=params)
+
+
+def post(key, url, data, referer=None, timeout=40, raise_on_block=True, headers=None):
+    """POST form data. Returns (status, final_url, text), like get()."""
+    return _send("POST", key, url, referer, timeout, raise_on_block, headers, data=data)
+
+
+def _send(method, key, url, referer, timeout, raise_on_block, extra, **kw):
+    headers = {"Accept-Language": "en-IE,en;q=0.9", **(extra or {})}
     if referer:
         headers["Referer"] = referer
-    r = _session(key).get(url, timeout=timeout, headers=headers)
+    r = _session(key).request(method, url, timeout=timeout, headers=headers, **kw)
     if raise_on_block and r.status_code == 429:
         raise RateLimited(f"{key} asked us to slow down (HTTP 429)")
     if raise_on_block and r.status_code == 403:
