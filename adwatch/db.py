@@ -375,6 +375,20 @@ def record_check(ad_id, gone=False, price=None, error=False):
         c.commit()
 
 
+def set_attr(ad_id, key, value):
+    """Save a field on an ad (e.g. a lookup result). Kept when the ad is fetched again."""
+    with _lock:
+        c = conn()
+        row = c.execute("SELECT attrs FROM ads WHERE id=?", (ad_id,)).fetchone()
+        if row is None:
+            return False
+        attrs = json.loads(row["attrs"] or "{}")
+        attrs[key] = value
+        c.execute("UPDATE ads SET attrs=? WHERE id=?", (json.dumps(attrs), ad_id))
+        c.commit()
+    return True
+
+
 def set_status(ad_id, status):
     x("UPDATE ads SET status=?, status_at=? WHERE id=?", (status, now(), ad_id))
 

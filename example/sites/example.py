@@ -6,7 +6,7 @@ Search URLs on example.com return generated ads: ?q=<word> picks the category an
 import hashlib
 from urllib.parse import parse_qs, urlparse
 
-from adwatch.sites import Check, Page, Site
+from adwatch.sites import Check, NeedsInput, Page, Site
 
 COUNTIES = ["Cork", "Kerry", "Limerick", "Waterford", "Clare"]
 CONDITIONS = ["New", "Like new", "Good", "Fair"]
@@ -25,6 +25,7 @@ class Example(Site):
     min_gap = 0.0
     jitter = 0.0
     url_hint = "https://www.example.com/search?q=bike"
+    lookups = {"warranty": "Warranty"}
 
     def fetch_page(self, search, page_no):
         qs = parse_qs(urlparse(search["url"]).query)
@@ -46,6 +47,13 @@ class Example(Site):
             "county": COUNTIES[n % len(COUNTIES)],
             "lat": 51.6 + (n % 600) / 1000, "lng": -9.2 + (n % 900) / 1000,
         }
+
+    def lookup(self, name, ad, given=None):
+        """Made-up lookup: asks for a receipt number the first time, then 'answers'."""
+        receipt = given or (ad.get("warranty") or {}).get("receipt")
+        if not receipt:
+            raise NeedsInput("Receipt number for this item?")
+        return {"text": f"Under warranty until {2027 + _n(receipt) % 3}", "receipt": receipt}
 
     def check_ad(self, ad):
         return Check(gone=False, price=ad.get("price"), state="live")

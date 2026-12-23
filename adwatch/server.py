@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 
 from flask import Flask, Response, jsonify, request, send_file, send_from_directory
 
-from . import config, db, fetcher, sites
+from . import config, db, fetcher, sites, throttle
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("server")
@@ -105,6 +105,31 @@ def set_status(ad_id):
         return jsonify(error="Status must be new, liked or disliked"), 400
     db.set_status(ad_id, status)
     return jsonify(ok=True)
+
+
+@app.post("/api/ads/<ad_id>/lookup/<name>")
+def run_lookup(ad_id, name):
+    """The button on a card: look something up about this ad now and save the answer."""
+    ad = db.get_ad(ad_id)
+    if not ad:
+        return jsonify(error="No such ad"), 404
+    site = sites.get(ad["site"])
+    if not site or name not in site.lookups:
+        return jsonify(error="That lookup isn't available for this ad"), 400
+    given = (request.json or {}).get("input") if request.is_json else None
+    given = (str(given).strip() or None) if given is not None else None
+    try:
+        value = site.lookup(name, ad, given)
+    except sites.NeedsInput as e:
+        return jsonify(need_input=True, prompt=e.prompt), 409
+    except throttle.RateLimited as e:
+        return jsonify(error=f"{e}. Try again in a few minutes."), 429
+    except Exception as e:
+        log.exception("lookup %s for %s failed", name, ad_id)
+        return jsonify(error=f"Couldn't check: {e}"), 502
+    value = {**value, "checked": db.now()}
+    db.set_attr(ad_id, name, value)
+    return jsonify(value=value)
 
 
 @app.get("/api/status")
