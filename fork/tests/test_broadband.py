@@ -49,6 +49,7 @@ def fake(monkeypatch):
     monkeypatch.setattr("adwatch.http.get", f.get)
     monkeypatch.setattr("adwatch.http.post", f.post)
     monkeypatch.setattr("time.sleep", lambda s: None)
+    monkeypatch.setattr("adwatch.throttle.wait_turn", lambda *a, **k: None)
     return f
 
 
@@ -132,3 +133,22 @@ def test_button_asks_for_an_eircode_when_the_ad_has_none(fake):
     n = len(fake.calls)
     assert c.post("/api/ads/h1/lookup/broadband", json={}).status_code == 200, "rechecks reuse the Eircode given"
     assert len(fake.calls) > n
+
+
+def test_siro_bot_check_is_no_answer_not_unavailable(fake, monkeypatch):
+    sites.load()
+    import _broadband as b
+    page = "<html><body>For Developers Just a quick check We've received a lot of requests from your connection, so we need to check you're not a bot.</body></html>"
+    monkeypatch.setattr("adwatch.http.post", lambda *a, **k: (200, "u", page))
+    r = b.check("P31P406")
+    assert r["text"] == "Full fibre, up to 1 Gb (open eir)"
+    assert "SIRO: asked us to slow down" in r["detail"] and "not available" not in r["detail"]
+
+
+def test_siro_unclear_page_is_no_answer(fake, monkeypatch):
+    sites.load()
+    import _broadband as b
+    monkeypatch.setattr("adwatch.http.post", lambda *a, **k: (200, "u", "<p>10 The Meadows P31P406 Something else</p>"))
+    assert "SIRO: couldn't check (no clear answer" in b.check("P31P406")["detail"]
+    monkeypatch.setattr("adwatch.http.post", lambda *a, **k: (200, "u", "<p>10 The Meadows P31P406 Sorry, SIRO is not yet available at this address</p>"))
+    assert "SIRO: not available" in b.check("P31P406")["detail"]

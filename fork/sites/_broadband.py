@@ -13,8 +13,16 @@ import json
 import re
 import time
 
-from adwatch import http
+from adwatch import http, throttle
 from adwatch.throttle import RateLimited
+
+GAP = 10.0   # seconds between requests to the same operator, across checks
+
+BOT_CHECK = re.compile(r"not a bot|quick check|verify you are human|enable javascript in your browser to complete", re.I)
+
+
+def _turn(op):
+    throttle.wait_turn("broadband-" + op, GAP, 2.0)
 
 EIRCODE = re.compile(r"\b(D6W|[AC-FHKNPRTV-Y]\d{2})\s?([0-9AC-FHKNPRTV-Y]{4})\b", re.I)
 COMREG = "https://www.comreg.ie/broadbandchecker/"
@@ -63,6 +71,7 @@ OPENEIR_MESSAGES = {
 def openeir(eircode):
     h = {"X-Requested-With": "XMLHttpRequest"}
     ref = OPENEIR + "/eircodecheckerminified"
+    _turn("openeir")
     st, _, t = http.get("openeir", OPENEIR + "/api/getBBPreQualsByAddress", referer=ref, headers=h,
                         params={"search": eircode, "type": "eircode_search"})
     if st != 200:
@@ -83,6 +92,7 @@ def openeir(eircode):
 # ---------- SIRO ----------
 
 def siro(eircode):
+    _turn("siro")
     st, _, t = http.get("siro", "https://service.siro.ie/search-eircode", referer="https://siro.ie/",
                         params={"query": eircode})
     if st != 200:
@@ -101,6 +111,8 @@ def siro(eircode):
     if st != 200:
         raise RuntimeError(f"HTTP {st}")
     page = _text(html)
+    if BOT_CHECK.search(page):   # SIRO's "we've received a lot of requests" page: no answer
+        raise RateLimited("SIRO asked us to slow down")
     if re.search(r"is available (here|at this|to order)", page, re.I):
         # Speeds of the packages offered at this address ("1Gbps Full Fibre Broadband"), not
         # numbers elsewhere on the page (banners about the network in general).
@@ -109,15 +121,18 @@ def siro(eircode):
         mbps = int(max([s for s in speeds if s >= 100] or [1000]))
         return {"op": "SIRO", "kind": "ftth", "mbps": mbps, "text": f"full fibre now, up to {_speed(mbps)}"}
     i = page.find(eircode)
-    said = page[i + len(eircode): i + len(eircode) + 160].strip() if i >= 0 else ""
-    planned = re.search(r"coming soon|planned|future|register your interest", said, re.I)
-    return {"op": "SIRO", "kind": "planned" if planned else "none", "mbps": 0,
-            "text": "planned" if planned else "not available"}
+    said = page[i + len(eircode): i + len(eircode) + 200].strip() if i >= 0 else ""
+    if re.search(r"coming soon|planned|future|register your interest|stay updated on", said, re.I):
+        return {"op": "SIRO", "kind": "planned", "mbps": 0, "text": "planned"}
+    if re.search(r"not (yet )?available|unavailable|isn't available|is not in", said, re.I):
+        return {"op": "SIRO", "kind": "none", "mbps": 0, "text": "not available"}
+    raise RuntimeError("no clear answer on SIRO's page")
 
 
 # ---------- NBI ----------
 
 def nbi(eircode):
+    _turn("nbi")
     st, _, t = http.get("nbi", f"https://premises-api.nbi.ie/ext/premises/{eircode}", referer="https://nbi.ie/",
                         headers={"Origin": "https://nbi.ie"})
     if st == 404:
