@@ -7,7 +7,8 @@ from adwatch import db, fetcher, server, sites
 
 SIRO_PAGE = ("<html><body><div>10 The Meadows, Classes Lake, Ovens, P31P406 Classes Lake, Cork P31P406 "
              "Congratulations , superfast SIRO Fibre First Broadband is available here. Connect* today with any of "
-             "our lovely retailers. 1Gbps Full Fibre Broadband ... 500Mbps Full Fibre Broadband</div></body></html>")
+             "our lovely retailers. 1Gbps Full Fibre Broadband ... 500Mbps Full Fibre Broadband</div>"
+             "<div>SIRO's network now offers speeds up to 10Gbps in selected towns</div></body></html>")
 NBI_COMMERCIAL = {"premises": {"buildingAddress": "10 THE MEADOWS, CLASSES LAKE, OVENS, Co. CORK"},
                   "status": {"interventionArea": False, "status": "", "statusDate": ""}}
 

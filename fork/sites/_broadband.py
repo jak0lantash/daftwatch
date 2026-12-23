@@ -102,8 +102,10 @@ def siro(eircode):
         raise RuntimeError(f"HTTP {st}")
     page = _text(html)
     if re.search(r"is available (here|at this|to order)", page, re.I):
+        # Speeds of the packages offered at this address ("1Gbps Full Fibre Broadband"), not
+        # numbers elsewhere on the page (banners about the network in general).
         speeds = [float(n) * (1000 if u.lower().startswith("g") else 1)
-                  for n, u in re.findall(r"(\d+(?:\.\d+)?)\s*(Gbps|Gb|Mbps|Mb)\b", page)]
+                  for n, u in re.findall(r"(\d+(?:\.\d+)?)\s*(Gbps|Gb|Mbps|Mb)\s+Full Fibre", page, re.I)]
         mbps = int(max([s for s in speeds if s >= 100] or [1000]))
         return {"op": "SIRO", "kind": "ftth", "mbps": mbps, "text": f"full fibre now, up to {_speed(mbps)}"}
     i = page.find(eircode)
