@@ -8,8 +8,9 @@ import re
 from datetime import datetime, timezone
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
+import _broadband
 from adwatch import http
-from adwatch.sites import Page, Site
+from adwatch.sites import NeedsInput, Page, Site
 
 PAGE_SIZE = 20
 
@@ -164,6 +165,7 @@ class Daft(Site):
     min_gap = 20.0
     url_hint = "https://www.daft.ie/property-for-sale/ballincollig-cork/houses?numBeds_from=4&radius=10000"
     clearable = ("sale_type",)   # "Sale agreed" can go back to for sale
+    lookups = {"broadband": "Broadband"}   # button on each home: see _broadband.py
 
     def check_url(self, url):
         if "/for-sale/" in url and "/property-for-sale/" not in url and "/new-homes" not in url:
@@ -184,6 +186,19 @@ class Daft(Site):
         raw = pp.get("listings") or []
         return Page(ads, total=int(total) if total is not None else None, raw_count=len(raw),
                     debug={"url_fetched": url, "paging": pp.get("paging"), "raw": raw[:3]})
+
+    def lookup(self, name, ad, given=None):
+        """Broadband at the home's Eircode (from the ad's address, or asked for)."""
+        if given is not None:
+            eircode = _broadband.clean_eircode(given)
+            if not eircode:
+                raise NeedsInput(f"\"{given}\" doesn't look like an Eircode. Eircode for this home (e.g. P31 P406)?")
+        else:
+            eircode = (ad.get("broadband") or {}).get("eircode") or _broadband.find_eircode(ad.get("title"))
+        if not eircode:
+            raise NeedsInput("The ad doesn't give this home's Eircode. Look it up on eircode.ie "
+                             "and enter it here (e.g. P31 P406):")
+        return _broadband.check(eircode)
 
     def derive(self, ad):
         t = (ad.get("ptype") or "").lower()

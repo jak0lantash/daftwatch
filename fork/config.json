@@ -25,13 +25,14 @@
     "badge": "sale_type",
     "rows": [
       "ptype", "beds", "baths", "ber",
+      {"key": "broadband", "label": "Broadband", "lookup": "broadband", "button": "Check"},
       {"key": "floor_m2", "template": "{floor_m2}[ · {ppm2}]"},
       "town", {"key": "county", "hide_if": "Cork"}, "distance", "sale_type", "seller",
       "searches", "published", "first_seen"
     ],
     "list_meta": "{title}[ · {distance}]",
     "list_badge": "ber",
-    "share": "{price} · [{beds} bed] {ptype}[ · BER {ber}] · {title}"
+    "share": "{price} · [{beds} bed] {ptype}[ · BER {ber}] · {title}[ · Broadband: {broadband}]"
   },
   "compare": {
     "group": ["kind", "beds"], "per": "floor_m2", "min_per": 20, "min": 5,
